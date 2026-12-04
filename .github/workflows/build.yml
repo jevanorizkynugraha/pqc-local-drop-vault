@@ -2,14 +2,15 @@ name: Build PQC Vault APK
 
 on:
   push:
-    branches: [ "main", "master" ]
+    branches: [ "main" ]
   workflow_dispatch:
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
       - name: Setup Java 17
         uses: actions/setup-java@v4
@@ -17,33 +18,31 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Setup Android SDK & NDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install NDK & Gradle
+      - name: Configure Android SDK & NDK
         run: |
-          sdkmanager "ndk;27.2.12479018"
-          sudo apt-get update && sudo apt-get install -y gradle
+          SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          SDKMANAGER=$(find "$SDK_ROOT/cmdline-tools" -name "sdkmanager" | head -n 1)
+          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses > /dev/null 2>&1 || true
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platforms;android-34" "build-tools;34.0.0" "ndk;26.3.11579264"
+          echo "ANDROID_HOME=$SDK_ROOT" >> $GITHUB_ENV
+          echo "ANDROID_NDK_HOME=$SDK_ROOT/ndk/26.3.11579264" >> $GITHUB_ENV
 
-      - name: Setup Rust & cargo-ndk
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-linux-android
-
-      - name: Build Rust Native Library (arm64-v8a)
-        env:
-          ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/27.2.12479018
+      - name: Install Rust & cargo-ndk
         run: |
-          cargo install cargo-ndk
-          mkdir -p app/src/main/jniLibs
-          cd rust-core
+          rustup target add aarch64-linux-android
+          cargo install cargo-ndk --locked
+
+      - name: Compile Rust Core to Android JNI (.so)
+        working-directory: rust-core
+        run: |
           cargo ndk -t arm64-v8a -o ../app/src/main/jniLibs build --release
 
-      - name: Build Release APK
-        run: gradle assembleRelease
+      - name: Build Android Release APK
+        run: |
+          gradle assembleRelease --no-daemon
 
-      - name: Upload APK Artifact
+      - name: Upload Unsigned APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: PQC-Vault-v1-arm64
-          path: app/build/outputs/apk/release/*.apk
+          name: pqc-vault-unsigned-apk
+          path: app/build/outputs/apk/release/app-release-unsigned.apk

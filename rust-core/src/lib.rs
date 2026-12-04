@@ -55,7 +55,7 @@ pub extern "system" fn Java_com_jevano_pqcvault_VaultNative_encryptFd<'local>(
     let pub_str: String = env.get_string(&pub_key).unwrap().into();
     let pub_trimmed = pub_str.trim();
 
-    let recipient: Box<dyn age::Recipient + Send> = if pub_trimmed.starts_with("age1pq1") {
+    let recipient: Box<dyn age::Recipient> = if pub_trimmed.starts_with("age1pq1") {
         match age::pq::Recipient::from_str(pub_trimmed) {
             Ok(r) => Box::new(r),
             Err(e) => return env.new_string(format!("ERROR: {:?}", e)).unwrap().into_raw(),
